@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fees App V3.2 - Fixed Login</title>
+<style>
+body{font-family:sans-serif;background:#f2f4f8;margin:0;padding:12px}
+.card{background:#fff;padding:14px;border-radius:12px;margin-bottom:12px}
+input,select,button{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #ddd;font-size:15px}
+button{background:#0b6b3a;color:#fff;border:0;font-weight:700} button.grey{background:#eee;color:#111} button.wa{background:#25D366} button.blue{background:#2563eb} button.purple{background:#7c3aed} button.orange{background:#ea580c} button.red{background:#dc2626}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.stat{background:#0b6b3a;color:#fff;padding:10px;border-radius:10px;text-align:center}.stat b{font-size:18px;display:block}
+.stat.owing{background:#b45309}.stat.exp{background:#1e3a8a}.stat.sess{background:#334155}.stat.red{background:#dc2626}
+table{width:100%;border-collapse:collapse;font-size:14px} td,th{border-bottom:1px solid #eee;padding:8px;text-align:left}
+.hidden{display:none} h2{margin:0 0 8px}
+.receipt{border:2px dashed #333;padding:16px;border-radius:8px;background:#fff}
+#printModal{position:fixed;inset:0;background:#fff;z-index:999;overflow:auto;padding:16px;display:none}
+.note{background:#fff3cd;padding:10px;border-radius:8px;font-size:13px}
+canvas.sig{border:2px solid #333;border-radius:8px;background:#fff;width:100%;height:160px;touch-action:none;display:block}
+img.sigPreview{max-width:260px;border:2px solid #0b6b3a;background:#fff;padding:6px;min-height:60px}
+.badge{padding:3px 8px;border-radius:20px;font-size:12px;color:#fff}.badge.red{background:#dc2626}.badge.green{background:#16a34a}
+</style></head>
+<body>
+<div id="permBanner" class="card hidden" style="border:2px solid #dc2626;background:#fef2f2"><b style="color:#dc2626">⚠️ Chrome blocked storage (file:// mode)</b><p style="font-size:13px">You opened file directly from Downloads. App will work now, but data will NOT save after you close Chrome.<br><b>Fix:</b> Host as website - see instructions below. Or open in WhatsApp browser / Firefox where it works.</p><button class="blue" onclick="showHosting()">Show How to Host Free (2 mins)</button><div id="hostingBox" class="hidden" style="font-size:13px"><p><b>1. Netlify Drop (Easiest):</b><br>Go to app.netlify.com/drop in Chrome > Drag this HTML file there > You get https:// link. Open that link - Permission Error gone forever.</p><p><b>2. GitHub Pages:</b><br>github.com > New Repo > Upload file as index.html > Settings > Pages > Deploy. You get https:// link.</p><p><b>3. Google Drive trick:</b><br>Upload to Drive > Open with Drive viewer won't work. Use Netlify instead.</p></div></div>
+
+<div id="auth" class="card">
+  <div id="signupBox"><h2>Create School Account</h2>
+  <input id="schoolName" placeholder="School Name"><input id="schoolAddr" placeholder="School Address"><input id="adminName" placeholder="Admin Name"><input id="adminPass" type="password" placeholder="Create ADMIN Password">
+  <h3>Collection Officer</h3><input id="officerName" placeholder="Collection Officer Full Name">
+  <p style="font-size:13px">Sign below with finger. Tap Preview before Create.</p>
+  <canvas id="sigPad" class="sig" width="600" height="220"></canvas>
+  <div class="row"><button class="grey" type="button" onclick="clearSig('sigPad')">Clear Signature</button><button type="button" onclick="previewSig()">Preview Signature</button></div>
+  <p style="font-size:13px">Preview:</p><img id="sigPreview" class="sigPreview">
+  <button onclick="signup()">Create School & Save Signature</button></div>
+  <div id="loginBox" class="hidden"><h2 id="loginTitle">Welcome Back - Login</h2><input id="loginPass" type="password" placeholder="Admin Password"><button onclick="doLogin()">Login</button>
+  <p style="text-align:center;color:#dc2626"><b>Forgot Password?</b></p>
+  <button class="red" style="padding:16px;font-size:17px" onclick="showSignupAgain()">🔴 FORGOT PASSWORD? TAP TO RESET & CREATE NEW SCHOOL</button>
+  <button class="grey" onclick="showSignupAgain()">Create New School / Reset</button></div>
+  <button class="grey" onclick="resetApp()">Reset App (Clear All)</button>
+  <p style="font-size:12px;color:#666">Storage Mode: <b id="storageMode">Checking...</b></p>
+  <p style="font-size:12px;text-align:center"><a href="?reset=1">Having trouble? Tap here to Force Reset</a></p>
+</div>
+
+<div id="app" class="hidden">
+<div class="card"><h2 id="schoolTitle"></h2><p><b>Session:</b> <span id="curSession"></span> | <b>Term:</b> <span id="curTerm"></span> | <b>Officer:</b> <span id="curOfficer"></span></p>
+<div id="officerSigDisplay"></div>
+<div class="row"><div class="stat exp"><span>Expected To Date</span><b id="tExpected">₦0</b></div><div class="stat"><span>Collected To Date</span><b id="tCollected">₦0</b></div><div class="stat owing"><span>Owing To Date</span><b id="tOwing">₦0</b></div></div>
+<div class="row" style="margin-top:8px"><div class="stat sess"><span>Expected Session</span><b id="sExpected">₦0</b></div><div class="stat sess"><span>Collected Session</span><b id="sCollected">₦0</b></div><div class="stat sess"><span>Owing Session</span><b id="sOwing">₦0</b></div></div>
+<div class="row" style="margin-top:8px"><div class="stat red"><span>Debtors (Owing)</span><b id="tDebtors">0</b></div><div class="stat"><span>Fully Paid</span><b id="tPaid">0</b></div><div class="stat sess"><span>Students</span><b id="tStudents2">0</b></div></div>
+<p style="text-align:center"><b id="tStudents"></b></p>
+<div class="row"><button onclick="show('sessionBox')">Session / Fees</button><button class="grey" onclick="show('studentBox')">Add Student</button></div>
+<div class="row"><button onclick="show('collectBox')">Collect Fees</button><button class="grey" onclick="show('historyBox')">History / Receipts</button></div>
+<div class="row"><button class="red" onclick="show('reportBox')">📋 Debtors / Report - V3</button><button class="grey" onclick="show('settingsBox')">⚙️ Change Officer</button></div>
+<div class="row"><button onclick="changeTerm()">Move to Next Term</button><button class="grey" onclick="promoteAll()">End Session / Promote</button></div>
+<div class="row"><button class="grey" onclick="logout()">Logout</button></div>
+<div class="row"><button class="blue" onclick="exportBackup()">⬇️ Backup Data (Download)</button><button class="grey" onclick="document.getElementById('importFile').click()">⬆️ Restore Backup</button></div><input type="file" id="importFile" accept=".json" class="hidden" onchange="importBackup(event)"></div>
+
+<div id="reportBox" class="card hidden"><h2>📋 Student Report / Debtors List - V3</h2>
+<div class="row"><select id="repClass" onchange="renderReport()"><option value="All">All Classes</option><option>JSS1</option><option>JSS2</option><option>JSS3</option><option>SS1</option><option>SS2</option><option>SS3</option><option>Primary 1</option><option>Primary 2</option><option>Primary 3</option><option>Primary 4</option><option>Primary 5</option><option>Primary 6</option></select><select id="repType" onchange="renderReport()"><option value="Debtors">Debtors Only - Owing</option><option value="Paid">Fully Paid Only</option><option value="All">All Students</option><option value="Partial">Partial Payment</option></select></div>
+<input id="repSearch" placeholder="Search student name..." oninput="renderReport()">
+<div id="repSummary" style="background:#f8fafc;padding:10px;border-radius:8px;font-size:14px"></div>
+<div class="row"><button class="red" onclick="renderReport()">Refresh Report</button><button class="blue" onclick="printDebtors()">🖨 Print Debtors List</button></div>
+<div class="row"><button class="wa" onclick="sendAllDebtorReminders()">💬 Send Reminder to All Debtors</button><button class="purple" onclick="shareDebtorsImage()">📷 Share Debtors List as Image</button></div>
+<button class="grey" onclick="copyDebtors()">Copy Debtors List Text</button>
+<div id="reportList"></div></div>
+
+<div id="settingsBox" class="card hidden"><h2>Change Officer / Re-Sign</h2>
+<input id="newOfficerName" placeholder="Officer Full Name">
+<canvas id="sigPad2" class="sig" width="600" height="220"></canvas>
+<div class="row"><button class="grey" type="button" onclick="clearSig('sigPad2')">Clear</button><button type="button" onclick="previewSig2()">Preview Signature</button></div>
+<p style="font-size:13px">Preview:</p><img id="sigPreview2" class="sigPreview">
+<button onclick="saveNewOfficer()">Save New Officer & Signature</button>
+<p>Current Officer: <b id="curOfficer2"></b></p><div id="curSigImg"></div></div>
+
+<div id="sessionBox" class="card hidden"><h2>Session + Subdivided Fees</h2>
+<input id="sessName" placeholder="Session e.g. 2026/2027">
+<p><b>Term 1</b></p><div class="row"><input id="t1Tuition" type="number" placeholder="Tuition"><input id="t1PTA" type="number" placeholder="PTA"><input id="t1Exam" type="number" placeholder="Exam"><input id="t1Other" type="number" placeholder="Other"></div>
+<p><b>Term 2</b></p><div class="row"><input id="t2Tuition" type="number" placeholder="Tuition"><input id="t2PTA" type="number" placeholder="PTA"><input id="t2Exam" type="number" placeholder="Exam"><input id="t2Other" type="number" placeholder="Other"></div>
+<p><b>Term 3</b></p><div class="row"><input id="t3Tuition" type="number" placeholder="Tuition"><input id="t3PTA" type="number" placeholder="PTA"><input id="t3Exam" type="number" placeholder="Exam"><input id="t3Other" type="number" placeholder="Other"></div>
+<select id="termSel"><option>Term 1</option><option>Term 2</option><option>Term 3</option></select>
+<button onclick="saveSession()">Save Session & Fees</button><p id="feeSummary"></p></div>
+
+<div id="studentBox" class="card hidden"><h2>Add Student</h2><input id="stName" placeholder="Student Name"><input id="stParent" placeholder="Parent Phone"><select id="stClass"><option>JSS1</option><option>JSS2</option><option>JSS3</option><option>SS1</option><option>SS2</option><option>SS3</option><option>Primary 1</option><option>Primary 2</option><option>Primary 3</option><option>Primary 4</option><option>Primary 5</option><option>Primary 6</option></select><input id="stOpening" type="number" placeholder="Opening Balance - 0 if new"><button onclick="addStudent()">Add Student</button></div>
+
+<div id="collectBox" class="card hidden"><h2>Collect Fees</h2>
+<select id="payClassFilter" onchange="renderPayList()"><option value="All">All Classes</option><option>JSS1</option><option>JSS2</option><option>JSS3</option><option>SS1</option><option>SS2</option><option>SS3</option><option>Primary 1</option><option>Primary 2</option><option>Primary 3</option><option>Primary 4</option><option>Primary 5</option><option>Primary 6</option></select>
+<input id="paySearch" placeholder="Search student name..." oninput="renderPayList()">
+<select id="payStudent"></select><div id="payCount" style="font-size:13px;color:#555"></div>
+<div id="feeBreakdown" style="font-size:13px;background:#f8fafc;padding:8px;border-radius:8px"></div>
+<input id="payAmt" type="number" placeholder="Amount Paid"><button onclick="pay()">Record Payment</button><div id="receipt"></div></div>
+
+<div id="historyBox" class="card hidden"><h2>History / Receipts</h2>
+<input id="searchReceipt" placeholder="Search Name or Receipt No" oninput="renderHistory()">
+<div class="row"><select id="fTerm" onchange="renderHistory()"><option>All Terms</option><option>Term 1</option><option>Term 2</option><option>Term 3</option></select><select id="fClass" onchange="renderHistory()"><option>All Classes</option><option>JSS1</option><option>JSS2</option><option>JSS3</option><option>SS1</option><option>SS2</option><option>SS3</option></select></div>
+<button onclick="renderHistory()">View History</button><div id="historyList"></div><div id="auditLog" style="font-size:13px;color:#555;margin-top:10px"></div></div>
+
+<div class="card"><h2>Students</h2>
+<select id="listClassFilter" onchange="render()"><option value="All">All Classes</option><option>JSS1</option><option>JSS2</option><option>JSS3</option><option>SS1</option><option>SS2</option><option>SS3</option><option>Primary 1</option><option>Primary 2</option><option>Primary 3</option><option>Primary 4</option><option>Primary 5</option><option>Primary 6</option></select>
+<div id="list"></div></div></div>
+
+<div id="printModal">
+  <div id="printModalContent"></div>
+  <div class="row"><button class="blue" onclick="doRealPrint()">🖨 Print / Save as PDF</button><button class="grey" onclick="closePrintModal()">Close</button></div>
+  <div class="row"><button class="purple" onclick="shareReceiptAsImage()">📷 Share as IMAGE</button><button class="grey" onclick="downloadReceiptImage()">⬇️ Download Image</button></div>
+  <button class="orange" onclick="downloadReceiptPDF()">📄 Download as PDF</button>
+  <button class="wa" onclick="shareReceipt()">💬 Share as Text</button>
+</div>
+
+<script>
+// --- V3.2 FIX: ?reset=1 auto-clears BEFORE loading ---
+try{ if(window.location.search.indexOf('reset=1')!==-1){ localStorage.removeItem('feesAppV2'); localStorage.clear(); sessionStorage.clear(); window.history.replaceState({},'',window.location.pathname); } }catch(e){}
+// --- SAFE STORAGE ---
+let storageBlocked=false;let memStore={};
+function safeGet(key){try{let v=localStorage.getItem(key);return v;}catch(e){storageBlocked=true;return memStore[key]||null;}}
+function safeSet(key,val){try{localStorage.setItem(key,val);storageBlocked=false;return true;}catch(e){storageBlocked=true;memStore[key]=val;return false;}}
+function safeRemove(key){try{localStorage.removeItem(key);}catch(e){delete memStore[key];}}
+function showHosting(){document.getElementById('hostingBox').classList.toggle('hidden');}
+function updateStorageBanner(){let el=document.getElementById('storageMode');if(el)el.innerText=storageBlocked?'MEMORY ONLY - Will NOT save after close - Host as website to fix':'SAVED - Normal (https / allowed)';if(storageBlocked){document.getElementById('permBanner').classList.remove('hidden');}}
+function exportBackup(){try{let blob=new Blob([JSON.stringify(S)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='FeesBackup-'+(S.school?S.school.name:'school')+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();alert('Backup downloaded. Keep it safe.');}catch(e){alert('Backup failed: '+e.message);}}
+function importBackup(ev){let f=ev.target.files[0];if(!f)return;let r=new FileReader();r.onload=function(){try{S=JSON.parse(r.result);save();showApp();alert('Backup restored!');}catch(e){alert('Invalid backup file');}};r.readAsText(f);}
+
+let _raw=safeGet('feesAppV2');let S=null;try{S=_raw?JSON.parse(_raw):null;}catch(e){S=null;}
+if(!S) S={school:null,session:null,term:'Term 1',fees:{},students:[],payments:[],audit:[],receiptCounter:0};
+let TERMS=['Term 1','Term 2','Term 3'];let currentPrintId=null;let currentDebtors=[];
+function save(){let ok=safeSet('feesAppV2',JSON.stringify(S));updateStorageBanner();return ok;}
+function resetApp(){if(confirm('Clear all data? First Export Backup!')){safeRemove('feesAppV2');location.reload();}}
+function isCanvasBlank(c){try{let ctx=c.getContext('2d');let d=ctx.getImageData(0,0,c.width,c.height).data;for(let i=0;i<d.length;i+=4){if(d[i+3]!==0 && (d[i]<250||d[i+1]<250||d[i+2]<250)) return false;} return true;}catch(e){return false;}}
+function setupPad(id){
+  let c=document.getElementById(id);if(!c)return;let ctx=c.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,c.width,c.height);ctx.strokeStyle='#000000';ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';
+  let drawing=false,last=null;
+  function pos(e){let r=c.getBoundingClientRect();let t=e.touches?e.touches[0]:e;return {x:(t.clientX-r.left)*(c.width/r.width), y:(t.clientY-r.top)*(c.height/r.height)};}
+  function start(e){e.preventDefault();drawing=true;last=pos(e);ctx.beginPath();ctx.moveTo(last.x,last.y);}
+  function move(e){if(!drawing)return;e.preventDefault();let p=pos(e);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;}
+  function end(){drawing=false;}
+  c.addEventListener('mousedown',start);c.addEventListener('mousemove',move);c.addEventListener('mouseup',end);c.addEventListener('mouseleave',end);
+  c.addEventListener('touchstart',start,{passive:false});c.addEventListener('touchmove',move,{passive:false});c.addEventListener('touchend',end);
+}
+function clearSig(id){let c=document.getElementById(id);let ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);if(id=='sigPad')document.getElementById('sigPreview').src='';else document.getElementById('sigPreview2').src='';}
+function previewSig(){let c=document.getElementById('sigPad');if(isCanvasBlank(c)){alert('Signature is blank! Sign first.');return;}document.getElementById('sigPreview').src=c.toDataURL('image/png');alert('Good! Signature captured.');}
+function previewSig2(){let c=document.getElementById('sigPad2');if(isCanvasBlank(c)){alert('Signature is blank! Sign first.');return;}document.getElementById('sigPreview2').src=c.toDataURL('image/png');alert('Good! Signature captured.');}
+setupPad('sigPad');setupPad('sigPad2');
+function signup(){
+  if(!schoolName.value||!adminPass.value)return alert('Enter school name + admin password');
+  if(!officerName.value)return alert('Enter Officer Name');
+  let c=document.getElementById('sigPad');if(isCanvasBlank(c)){alert('Please sign first.');return;}
+  S.school={name:schoolName.value,addr:schoolAddr.value,admin:adminName.value,pass:adminPass.value,officer:officerName.value,signature:c.toDataURL('image/png')};
+  save();showApp();alert('School Created!');
+}
+function saveNewOfficer(){
+  if(!newOfficerName.value)return alert('Enter New Officer Name');
+  let c=document.getElementById('sigPad2');if(isCanvasBlank(c)){alert('Please sign first.');return;}
+  let pw=prompt('Enter ADMIN PASSWORD:');if(pw!==S.school.pass){alert('Wrong Password.');return;}
+  S.audit.push(new Date().toLocaleString()+' - Officer changed to '+newOfficerName.value);
+  S.school.officer=newOfficerName.value;S.school.signature=c.toDataURL('image/png');save();showApp();alert('Saved! New Officer: '+newOfficerName.value);
+}
+function showSignupAgain(){if(confirm('Create NEW school? Old data cleared.')){safeRemove('feesAppV2');try{localStorage.clear();}catch(e){} location.href=location.pathname+'?reset=1';}}
+function doLogin(){if(loginPass.value!==S.school.pass){alert('Wrong Password');return;} showApp();}
+function showApp(){auth.classList.add('hidden');app.classList.remove('hidden');schoolTitle.innerText=S.school.name;curSession.innerText=S.session||'Not Set';curTerm.innerText=S.term;curOfficer.innerText=S.school.officer||'Not Set';curOfficer2.innerText=S.school.officer||'';if(S.school.signature&&S.school.signature.length>5000){officerSigDisplay.innerHTML='<p style="font-size:13px">Officer Signature on file:</p><img src="'+S.school.signature+'" class="sigPreview">';curSigImg.innerHTML='<img src="'+S.school.signature+'" class="sigPreview">';}else{officerSigDisplay.innerHTML='<p style="color:red;font-size:13px">No signature saved.</p>';}render();renderPayList();renderReport();updateStorageBanner();}
+function logout(){app.classList.add('hidden');auth.classList.remove('hidden');loginBox.classList.remove('hidden');signupBox.classList.add('hidden');loginTitle.innerText='Welcome Back - '+S.school.name+' - Login';loginPass.value='';}
+function show(id){['sessionBox','studentBox','collectBox','historyBox','settingsBox','reportBox'].forEach(x=>document.getElementById(x).classList.add('hidden'));document.getElementById(id).classList.remove('hidden');render();if(id=='collectBox')renderPayList();if(id=='reportBox')renderReport();}
+function feeTotal(term){let f=S.fees[term]||{};return (f.tuition||0)+(f.pta||0)+(f.exam||0)+(f.other||0)}
+function saveSession(){
+  if(!sessName.value) return alert('Enter Session');
+  let isNew=S.session&&S.session!==sessName.value;
+  if(isNew){S.students.forEach(s=>{if(s.status=='Active')s.openingBalance=balanceNow(s)})}
+  S.session=sessName.value;
+  S.fees={'Term 1':{tuition:+t1Tuition.value||0,pta:+t1PTA.value||0,exam:+t1Exam.value||0,other:+t1Other.value||0},'Term 2':{tuition:+t2Tuition.value||0,pta:+t2PTA.value||0,exam:+t2Exam.value||0,other:+t2Other.value||0},'Term 3':{tuition:+t3Tuition.value||0,pta:+t3PTA.value||0,exam:+t3Exam.value||0,other:+t3Other.value||0}};
+  S.term=termSel.value;save();showApp();feeSummary.innerText=`Saved: Term1 ₦${feeTotal('Term 1')} | Term2 ₦${feeTotal('Term 2')} | Term3 ₦${feeTotal('Term 3')}`;alert('Session Saved.');
+}
+function addStudent(){if(!stName.value)return alert('Enter name');S.students.push({id:Date.now(),name:stName.value,parent:stParent.value,class:stClass.value,status:'Active',openingBalance:+stOpening.value||0});save();render();renderPayList();renderReport();alert('Added: '+stName.value);stName.value='';}
+function expectedUpToNow(s){let idx=TERMS.indexOf(S.term);let sum=s.openingBalance||0;for(let i=0;i<=idx;i++) sum+=feeTotal(TERMS[i]);return sum;}
+function expectedFullSession(s){return (s.openingBalance||0)+feeTotal('Term 1')+feeTotal('Term 2')+feeTotal('Term 3');}
+function paidUpToNow(id){return S.payments.filter(p=>p.studentId==id&&p.session==S.session&&!p.voided).reduce((a,p)=>a+p.amount,0);}
+function balanceNow(s){return expectedUpToNow(s)-paidUpToNow(s.id);}
+function render(){
+  let active=S.students.filter(s=>s.status=='Active');
+  let expT=active.reduce((a,s)=>a+expectedUpToNow(s),0);
+  let collT=S.payments.filter(p=>p.session==S.session&&!p.voided).reduce((a,p)=>a+p.amount,0);
+  let expS=active.reduce((a,s)=>a+expectedFullSession(s),0);
+  tExpected.innerText='₦'+expT.toLocaleString();tCollected.innerText='₦'+collT.toLocaleString();tOwing.innerText='₦'+(expT-collT).toLocaleString();
+  sExpected.innerText='₦'+expS.toLocaleString();sCollected.innerText='₦'+collT.toLocaleString();sOwing.innerText='₦'+(expS-collT).toLocaleString();
+  let debtors=active.filter(s=>balanceNow(s)>0);let paid=active.filter(s=>balanceNow(s)<=0);
+  tDebtors.innerText=debtors.length;tPaid.innerText=paid.length;tStudents2.innerText=active.length;
+  tStudents.innerText=active.length+' Active Students | '+debtors.length+' Owing | '+paid.length+' Fully Paid';
+  let filter=listClassFilter?listClassFilter.value:'All';
+  let showStudents=S.students.filter(s=>filter=='All'||s.class==filter);
+  let h='';showStudents.forEach(s=>{let exp=expectedUpToNow(s),paidAmt=paidUpToNow(s.id),bal=exp-paidAmt;h+=`<table><tr><td><b>${s.name}</b> - ${s.class} • ${s.status}<br><small>Due: ₦${exp.toLocaleString()} | Paid: ₦${paidAmt.toLocaleString()} | <b>Balance: ₦${bal.toLocaleString()}</b></small></td><td>${bal>0?'<span class="badge red">OWING</span>':'<span class="badge green">PAID</span>'}<br><button class="grey" onclick="changeStatus(${s.id})">Transfer / Drop</button></td></tr></table>`});
+  list.innerHTML=h||'No students in this class';
+  let f=S.fees[S.term]||{};
+  feeBreakdown.innerHTML=`<b>${S.term} Breakdown:</b> Tuition ₦${(f.tuition||0).toLocaleString()} + PTA ₦${(f.pta||0).toLocaleString()} + Exam ₦${(f.exam||0).toLocaleString()} + Other ₦${(f.other||0).toLocaleString()} = <b>₦${feeTotal(S.term).toLocaleString()}</b>`;
+}
+function getReportRows(){
+  let cls=repClass?repClass.value:'All';let type=repType?repType.value:'Debtors';let q=(repSearch?repSearch.value:'').toLowerCase();
+  let active=S.students.filter(s=>s.status=='Active'&&(cls=='All'||s.class==cls)&&(!q||s.name.toLowerCase().includes(q)));
+  let rows=active.map(s=>{let exp=expectedUpToNow(s);let paid=paidUpToNow(s.id);let bal=exp-paid;return {s,exp,paid,bal};});
+  if(type=='Debtors') rows=rows.filter(r=>r.bal>0);
+  if(type=='Paid') rows=rows.filter(r=>r.bal<=0);
+  if(type=='Partial') rows=rows.filter(r=>r.bal>0&&r.paid>0);
+  rows.sort((a,b)=>b.bal-a.bal);return rows;
+}
+function renderReport(){
+  if(!reportList) return;
+  let rows=getReportRows();currentDebtors=rows.filter(r=>r.bal>0);
+  let totalOwing=rows.reduce((a,r)=>a+Math.max(0,r.bal),0);
+  let totalPaid=rows.reduce((a,r)=>a+r.paid,0);
+  let totalDue=rows.reduce((a,r)=>a+r.exp,0);
+  repSummary.innerHTML=`<b>${repType.value} - ${repClass.value}</b><br>Students: ${rows.length} | Total Due: ₦${totalDue.toLocaleString()} | Total Paid: ₦${totalPaid.toLocaleString()} | <b style="color:#dc2626">Total Owing: ₦${totalOwing.toLocaleString()}</b>`;
+  let h='<table><tr><th>Student</th><th>Due / Paid / Balance</th><th>Action</th></tr>';
+  rows.forEach(r=>{h+=`<tr><td><b>${r.s.name}</b><br>${r.s.class}<br><small>Parent: ${r.s.parent||'No phone'}</small></td><td>Due ₦${r.exp.toLocaleString()}<br>Paid ₦${r.paid.toLocaleString()}<br><b style="color:${r.bal>0?'#dc2626':'#16a34a'}">Bal ₦${r.bal.toLocaleString()}</b></td><td>${r.bal>0?`<button class="wa" onclick="remindOne(${r.s.id})">Remind</button>`:''}<button class="grey" onclick="collectFor(${r.s.id})">Collect</button></td></tr>`});
+  reportList.innerHTML=h+'</table>'+(rows.length==0?'<p>No students in this filter.</p>':'');
+}
+function collectFor(id){show('collectBox');let s=S.students.find(x=>x.id==id);if(s){payClassFilter.value=s.class;renderPayList();payStudent.value=id;}}
+function reminderText(s,bal,paid,exp){return `*${S.school.name}* - FEE REMINDER\n\nDear Parent of *${s.name} (${s.class})*,\n\nTotal Due: ₦${exp.toLocaleString()}\nPaid: ₦${paid.toLocaleString()}\n*Balance Owing: ₦${bal.toLocaleString()}*\n\nPlease pay as soon as possible.\n\nThank you.\n${S.school.officer||''}\n${S.school.name}`;}
+function remindOne(id){let s=S.students.find(x=>x.id==id);if(!s.parent){alert('No parent phone for '+s.name);return;}let bal=balanceNow(s);let paid=paidUpToNow(id);let exp=expectedUpToNow(s);window.open('https://wa.me/'+formatPhone(s.parent)+'?text='+encodeURIComponent(reminderText(s,bal,paid,exp)),'_blank');}
+function sendAllDebtorReminders(){
+  let rows=currentDebtors;if(!rows.length){alert('No debtors in current filter.');return;}
+  if(!confirm('Send reminder to '+rows.length+' debtors? WhatsApp will open one by one.'))return;
+  let i=0;function next(){if(i>=rows.length){alert('All '+rows.length+' reminders opened.');return;}let r=rows[i];let s=r.s;if(!s.parent){i++;next();return;}if(confirm((i+1)+'/'+rows.length+' - Send reminder to '+s.name+' Owing ₦'+r.bal.toLocaleString()+'?')){window.open('https://wa.me/'+formatPhone(s.parent)+'?text='+encodeURIComponent(reminderText(s,r.bal,r.paid,r.exp)),'_blank');}i++;if(i<rows.length){setTimeout(()=>{if(confirm('Continue to next debtor?')) next();},800);}else alert('Done.');}next();
+}
+function debtorsListText(){let rows=getReportRows();let total=rows.reduce((a,r)=>a+Math.max(0,r.bal),0);let txt=`*${S.school.name}* - DEBTORS LIST\n${S.session||''} | ${S.term} | ${new Date().toLocaleDateString()}\n----------------\n`;rows.forEach((r,i)=>{txt+=`${i+1}. ${r.s.name} - ${r.s.class} - BAL ₦${r.bal.toLocaleString()}\n`;});txt+=`----------------\nTotal Owing: ₦${total.toLocaleString()}\nOfficer: ${S.school.officer||''}`;return txt;}
+function copyDebtors(){try{navigator.clipboard.writeText(debtorsListText()).then(()=>alert('Debtors list copied.')).catch(()=>{alert(debtorsListText());});}catch(e){alert(debtorsListText());}}
+function buildDebtorsHTML(){
+  let rows=getReportRows();let totalOwing=rows.reduce((a,r)=>a+Math.max(0,r.bal),0);let sig=S.school.signature||'';let sigHTML=(sig&&sig.length>5000)?'<img src="'+sig+'" style="max-width:220px"><p>Officer - '+(S.school.officer||'')+'</p>':'<p>Signature: ___________</p>';
+  let h=`<div style="font-family:sans-serif;padding:10px"><h2 style="text-align:center">${S.school.name}</h2><h3 style="text-align:center">DEBTORS LIST - ${S.session||''} ${S.term}</h3><table border="1" cellpadding="8" cellspacing="0" style="width:100%;border-collapse:collapse"><tr><th>No</th><th>Student</th><th>Class</th><th>Due</th><th>Paid</th><th>Balance</th></tr>`;rows.forEach((r,i)=>{h+=`<tr><td>${i+1}</td><td>${r.s.name}</td><td>${r.s.class}</td><td>₦${r.exp.toLocaleString()}</td><td>₦${r.paid.toLocaleString()}</td><td><b>₦${r.bal.toLocaleString()}</b></td></tr>`});h+=`</table><h3>Total Owing: ₦${totalOwing.toLocaleString()}</h3><p>Officer: <b>${S.school.officer||''}</b></p>${sigHTML}</div>`;return h;
+}
+function printDebtors(){let w=window.open('', '_blank');if(!w){alert('Popup blocked. Tap ⋮ > Open in Chrome, allow popups.');return;}w.document.write('<html><head><title>Debtors List</title></head><body>'+buildDebtorsHTML()+'<script>window.onload=function(){setTimeout(()=>window.print(),500)}<\/script></body></html>');w.document.close();}
+async function shareDebtorsImage(){
+  let rows=getReportRows();if(!rows.length)return alert('No data');
+  let canvas=document.createElement('canvas');canvas.width=700;canvas.height=140+rows.length*36+140;let ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#dc2626';ctx.fillRect(0,0,700,90);ctx.fillStyle='#fff';ctx.font='bold 26px sans-serif';ctx.textAlign='center';ctx.fillText((S.school.name||'').toUpperCase(),350,40);ctx.font='16px sans-serif';ctx.fillText('DEBTORS LIST - '+(S.session||'')+' '+S.term,350,65);ctx.fillStyle='#111';ctx.textAlign='left';ctx.font='bold 16px sans-serif';ctx.fillText('No  Name - Class - Balance',40,130);ctx.font='16px sans-serif';let y=165;rows.forEach((r,i)=>{ctx.fillText((i+1)+'. '+r.s.name+' - '+r.s.class+' - ₦'+r.bal.toLocaleString(),40,y);y+=36;});let total=rows.reduce((a,r)=>a+Math.max(0,r.bal),0);ctx.font='bold 18px sans-serif';ctx.fillText('TOTAL OWING: ₦'+total.toLocaleString(),40,y+20);ctx.font='16px sans-serif';ctx.fillText('Officer: '+(S.school.officer||''),40,y+55);
+  let blob=await new Promise(res=>canvas.toBlob(b=>res(b),'image/png'));let file=new File([blob],'Debtors-List.png',{type:'image/png'});
+  try{if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Debtors List'});}else throw new Error('no share');}catch(e){let url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.download='Debtors-List.png';a.click();alert('Debtors image downloaded. Share from Gallery.');}
+}
+function renderPayList(){
+  let cls=payClassFilter?payClassFilter.value:'All';let q=(paySearch?paySearch.value:'').toLowerCase();
+  let active=S.students.filter(s=>s.status=='Active'&&(cls=='All'||s.class==cls)&&(!q||s.name.toLowerCase().includes(q)));
+  payStudent.innerHTML = active.length ? active.map(s=>`<option value="${s.id}">${s.name} - ${s.class} (Bal ₦${balanceNow(s).toLocaleString()})</option>`).join('') : '<option value="">-- No student --</option>';
+  payCount.innerText=active.length+' student(s) in '+cls;
+}
+function changeStatus(id){let v=prompt('Type: Transferred Out / Dropped / Active');if(!v)return;S.students.find(x=>x.id==id).status=v;save();render();renderPayList();renderReport();}
+function changeTerm(){let idx=TERMS.indexOf(S.term);if(idx>=2)return alert('Term 3 finished. Use End Session / Promote.');S.term=TERMS[idx+1];save();showApp();alert('Moved to '+S.term);}
+function formatPhone(p){p=(p||'').replace(/\D/g,'');if(p.startsWith('0'))p='234'+p.slice(1);if(!p.startsWith('234'))p='234'+p;return p;}
+function receiptText(p){let s=S.students.find(x=>x.id==p.studentId)||{};return `*${S.school.name}* - OFFICIAL RECEIPT\nRECEIPT: ${p.receiptNo}\nStudent: ${s.name} - ${s.class}\nPaid: ₦${p.amount.toLocaleString()} | Balance: ₦${p.balanceAfter.toLocaleString()}\nOfficer: ${p.officer||S.school.officer||''}\nDate: ${p.date}`;}
+function pay(){
+  if(!S.session){alert('Save Session first');show('sessionBox');return;}
+  let id=Number(payStudent.value);if(!id){alert('Select student');return;}
+  let amt=Number(payAmt.value);if(!amt||amt<=0){alert('Enter Amount');return;}
+  let s=S.students.find(x=>x.id==id);let before=balanceNow(s);
+  if(!confirm('Collect ₦'+amt.toLocaleString()+' from '+s.name+'?'))return;
+  S.receiptCounter=(S.receiptCounter||0)+1;let receiptNo='REC-'+String(S.receiptCounter).padStart(3,'0');
+  let p={id:Date.now(),receiptNo,studentId:id,amount:amt,session:S.session,term:S.term,date:new Date().toLocaleString(),voided:false,balanceAfter:before-amt,officer:S.school.officer||'',signature:S.school.signature||''};
+  S.payments.push(p);save();render();renderPayList();renderReport();payAmt.value='';
+  receipt.innerHTML=`<div class="receipt"><b>${S.school.name}</b><br>RECEIPT: ${receiptNo}<br>${s.name} - ${s.class}<br>Paid ₦${amt.toLocaleString()} | Balance ₦${(before-amt).toLocaleString()}<br>Officer: ${p.officer}<br>${p.signature&&p.signature.length>5000?'<img src="'+p.signature+'" style="max-width:220px">':'<b style="color:red">No signature</b>'}<br><div class="row"><button class="blue" onclick="printReceipt(${p.id})">View / Print / Share Image / PDF</button></div></div>`;
+  alert('SUCCESS! Receipt '+receiptNo);
+}
+function buildReceiptHTML(p){
+  let s=S.students.find(x=>x.id==p.studentId)||{};let f=S.fees[p.term]||{};let sig=p.signature||S.school.signature||'';let officer=p.officer||S.school.officer||'';
+  let sigHTML=(sig&&sig.length>5000)?'<img src="'+sig+'" style="max-width:260px"><p>Officer Signature - '+officer+'</p>':'<p>Signature: ___________</p>';
+  return `<div class="receipt"><h2 style="text-align:center;margin:0">${S.school.name}</h2><p style="text-align:center">${S.school.addr||''}</p><hr><p><b>RECEIPT: ${p.receiptNo}</b></p><p>Student: <b>${s.name}</b> - ${s.class}<br>Session: ${p.session} | ${p.term}<br>Date: ${p.date}</p><hr><table style="width:100%"><tr><td>Tuition</td><td>₦${(f.tuition||0).toLocaleString()}</td></tr><tr><td>PTA</td><td>₦${(f.pta||0).toLocaleString()}</td></tr><tr><td>Exam</td><td>₦${(f.exam||0).toLocaleString()}</td></tr><tr><td>Other</td><td>₦${(f.other||0).toLocaleString()}</td></tr><tr><td><b>Total</b></td><td><b>₦${feeTotal(p.term).toLocaleString()}</b></td></tr><tr><td><b>Paid Now</b></td><td><b>₦${p.amount.toLocaleString()}</b></td></tr><tr><td><b>Balance</b></td><td><b>₦${p.balanceAfter.toLocaleString()}</b></td></tr></table><hr><p>Collection Officer: <b>${officer}</b></p>${sigHTML}</div>`;
+}
+function printReceipt(pid){currentPrintId=pid;let p=S.payments.find(x=>x.id==pid);if(!p)return alert('Receipt not found');document.getElementById('printModalContent').innerHTML=buildReceiptHTML(p);document.getElementById('printModal').style.display='block';window.scrollTo(0,0);}
+function closePrintModal(){document.getElementById('printModal').style.display='none';}
+function doRealPrint(){
+  let p=S.payments.find(x=>x.id==currentPrintId);if(!p)return;
+  let w=window.open('', '_blank');if(!w){alert('Popup blocked. In Chrome tap ⋮ > Settings > Site Settings > Popups > Allow');return;}
+  w.document.write('<html><head><title>Receipt '+p.receiptNo+'</title><style>body{font-family:sans-serif;padding:20px} table{width:100%} td{padding:6px;border-bottom:1px solid #eee} img{max-width:260px}</style></head><body>'+buildReceiptHTML(p)+'<script>window.onload=function(){setTimeout(()=>window.print(),500)}<\/script></body></html>');w.document.close();
+}
+function downloadReceiptPDF(){doRealPrint();alert('In Print screen, choose Save as PDF.');}
+function shareReceipt(){let p=S.payments.find(x=>x.id==currentPrintId);if(!p)return;sendWhatsApp(p.id);}
+function sendWhatsApp(pid){let p=S.payments.find(x=>x.id==pid);let s=S.students.find(x=>x.id==p.studentId)||{};if(!s.parent){alert('No parent phone');return;}window.open('https://wa.me/'+formatPhone(s.parent)+'?text='+encodeURIComponent(receiptText(p)),'_blank');}
+async function makeReceiptImage(p){
+  let s=S.students.find(x=>x.id==p.studentId)||{};let f=S.fees[p.term]||{};let canvas=document.createElement('canvas');canvas.width=700;canvas.height=1000;let ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,700,1000);ctx.fillStyle='#0b6b3a';ctx.fillRect(0,0,700,90);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.textAlign='center';ctx.fillText(S.school.name.toUpperCase(),350,40);ctx.font='16px sans-serif';ctx.fillText(S.school.addr||'',350,65);ctx.fillStyle='#111';ctx.textAlign='left';ctx.font='bold 22px sans-serif';ctx.fillText('OFFICIAL RECEIPT: '+p.receiptNo,40,130);ctx.font='18px sans-serif';
+  let lines=['Student: '+s.name+' - '+s.class,'Session: '+p.session+'  |  '+p.term,'Date: '+p.date,'','Tuition: ₦'+(f.tuition||0).toLocaleString(),'PTA: ₦'+(f.pta||0).toLocaleString(),'Exam: ₦'+(f.exam||0).toLocaleString(),'Other: ₦'+(f.other||0).toLocaleString(),'Total: ₦'+feeTotal(p.term).toLocaleString(),'','PAID NOW: ₦'+p.amount.toLocaleString(),'BALANCE: ₦'+p.balanceAfter.toLocaleString(),'','Collection Officer: '+(p.officer||S.school.officer||'')];
+  let y=170;lines.forEach(l=>{ctx.fillText(l,40,y);y+=32;});
+  let sig=p.signature||S.school.signature||'';
+  if(sig&&sig.length>5000){let img=new Image();img.src=sig;await new Promise(res=>{img.onload=res;img.onerror=res;setTimeout(res,500);});try{ctx.fillStyle='#fff';ctx.fillRect(40,y+10,280,90);ctx.drawImage(img,40,y+10,280,90);}catch(e){}ctx.fillStyle='#111';ctx.font='14px sans-serif';ctx.fillText('Officer Signature',40,y+120);}
+  else ctx.fillText('Signature: ___________',40,y+10);
+  ctx.strokeStyle='#333';ctx.setLineDash([8,6]);ctx.strokeRect(20,110,660,820);
+  return new Promise(res=>canvas.toBlob(b=>res(b),'image/png'));
+}
+async function shareReceiptAsImage(){
+  let p=S.payments.find(x=>x.id==currentPrintId);if(!p)return alert('Open receipt first');
+  try{let blob=await makeReceiptImage(p);let file=new File([blob], 'Receipt-'+p.receiptNo+'.png', {type:'image/png'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file], title:'Receipt '+p.receiptNo});}else throw new Error('no share');}catch(e){downloadReceiptImage();}
+}
+async function downloadReceiptImage(){
+  let p=S.payments.find(x=>x.id==currentPrintId);if(!p)return;let blob=await makeReceiptImage(p);let url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.download='Receipt-'+p.receiptNo+'.png';a.click();alert('Image saved. Go to WhatsApp > Attach > Gallery > Send it.');
+}
+function renderHistory(){
+  let q=(searchReceipt.value||'').toLowerCase();
+  let rows=S.payments.filter(p=>{let s=S.students.find(x=>x.id==p.studentId)||{};return (fTerm.value=='All Terms'||p.term==fTerm.value)&&(fClass.value=='All Classes'||s.class==fClass.value)&&(!q||s.name.toLowerCase().includes(q)||(p.receiptNo||'').toLowerCase().includes(q));});
+  let h='<table><tr><th>Receipt / Student</th><th>Amount</th><th>Actions</th></tr>';
+  rows.forEach(p=>{let s=S.students.find(x=>x.id==p.studentId)||{};h+=`<tr><td><b>${p.receiptNo||''}</b><br>${s.name} (${s.class})<br><small>${p.session} ${p.term} ${p.date} | Officer: ${p.officer||''}</small>${p.voided?'<br><b style="color:red">VOIDED</b>':''}</td><td>₦${p.amount.toLocaleString()}</td><td><button class="blue" onclick="printReceipt(${p.id})">View / Image / PDF</button><button class="wa" onclick="sendWhatsApp(${p.id})">Text</button>${!p.voided?`<button class="grey" onclick="correctPay(${p.id})">Correct</button>`:''}</td></tr>`});
+  historyList.innerHTML=h||'No payments found.';auditLog.innerHTML='<b>Audit Log:</b><br>'+(S.audit.join('<br>')||'No corrections yet');
+}
+function correctPay(pid){
+  let p=S.payments.find(x=>x.id==pid);
+  let correct=+prompt('Wrong was ₦'+p.amount+'. Enter CORRECT amount',p.amount);if(!correct)return;
+  let reason=prompt('Reason?','Wrong entry');if(!reason)return;
+  let pw=prompt('Enter ADMIN PASSWORD:');if(pw!==S.school.pass){alert('Wrong Password.');return;}
+  if(!confirm('Correct ₦'+p.amount+' to ₦'+correct+'?'))return;
+  p.voided=true;p.correctedTo=correct;S.receiptCounter++;let newNo='REC-'+String(S.receiptCounter).padStart(3,'0');
+  let s=S.students.find(x=>x.id==p.studentId);let newBal = balanceNow(s) + p.amount - correct;
+  S.payments.push({id:Date.now(),receiptNo:newNo,studentId:p.studentId,amount:correct,session:p.session,term:p.term,date:new Date().toLocaleString()+' (CORRECTED)',voided:false,balanceAfter:newBal,officer:S.school.officer||'',signature:S.school.signature||''});
+  S.audit.push(new Date().toLocaleString()+' - Corrected '+p.receiptNo+' to '+newNo);
+  save();render();renderHistory();renderReport();alert('Corrected. New Receipt: '+newNo);
+}
+function promoteAll(){if(!confirm('End '+S.session+'?'))return;let order=['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS1','JSS2','JSS3','SS1','SS2','SS3'];S.students.forEach(s=>{if(s.status!='Active')return; s.openingBalance=balanceNow(s); let i=order.indexOf(s.class);if(s.class=='SS3')s.status='Graduated';else if(s.class=='JSS3'){let c=confirm(s.name+' JSS3: OK=Promote to SS1, Cancel=Graduate');if(c)s.class='SS1';else s.status='Graduated'}else if(s.class=='Primary 6'){let c=confirm(s.name+' Primary 6: OK=Promote to JSS1, Cancel=Graduate');if(c)s.class='JSS1';else s.status='Graduated'}else if(i>=0&&i<order.length-1)s.class=order[i+1]});save();render();renderReport();alert('Promotion done.');}
+// Init - safe, will not throw Permission Error
+try{updateStorageBanner();}catch(e){}
+if(S.school){signupBox.classList.add('hidden');loginBox.classList.remove('hidden');loginTitle.innerText='Welcome Back - '+S.school.name+' - Login';} else {signupBox.classList.remove('hidden');loginBox.classList.add('hidden');}
+</script></body></html>
